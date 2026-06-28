@@ -1,0 +1,67 @@
+# Quick start:
+#   1) cp .env.example .env   and set MASTER_ENCRYPTION_KEY (openssl rand -base64 32)
+#   2) docker compose up --build
+# The gateway applies the database migration on startup, then serves on :8080.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: uag
+      POSTGRES_PASSWORD: uag
+      POSTGRES_DB: uag
+    volumes:
+      - uag-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U uag']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - '5432:5432'
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - '6379:6379'
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://uag:uag@postgres:5432/uag?schema=public
+      REDIS_URL: redis://redis:6379
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY:?set MASTER_ENCRYPTION_KEY in your .env}
+      GATEWAY_PORT: '8080'
+    # Apply the schema migration, then start the proxy.
+    command: sh -c "pnpm --filter @uag/db exec prisma migrate deploy && pnpm --filter @uag/gateway start"
+    ports:
+      - '8080:8080'
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://uag:uag@postgres:5432/uag?schema=public
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY:?set MASTER_ENCRYPTION_KEY in your .env}
+    command: pnpm --filter @uag/worker start
+
+volumes:
+  uag-postgres:

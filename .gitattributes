@@ -1,0 +1,14 @@
+# Normalize line endings to LF in the repository for all text files.
+* text=auto eol=lf
+
+# Explicitly treat these as text with LF.
+*.ts text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.svg text eol=lf
+*.prisma text eol=lf
+
+# Lockfile: keep diffs collapsed.
+pnpm-lock.yaml linguist-generated=true -diff

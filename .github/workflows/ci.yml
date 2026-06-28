@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Prisma reads env("DATABASE_URL") when loading the schema (e.g. for `generate`);
+# a dummy value is fine since CI does not connect to a database.
+env:
+  DATABASE_URL: postgresql://user:pass@localhost:5432/uag?schema=public
+
+jobs:
+  verify:
+    name: typecheck · lint · format · test · audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Test
+        run: pnpm test
+
+      - name: Validate Prisma schema
+        run: pnpm --filter @uag/db run prisma:validate
+
+      - name: Security audit (fail on high/critical)
+        run: pnpm audit --audit-level high
